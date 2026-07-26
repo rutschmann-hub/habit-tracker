@@ -237,7 +237,7 @@ function subscribeToMonth() {
     },
     (err) => {
       console.error("Firestore onSnapshot Fehler:", err);
-      showToast("Sync-Fehler – Daten werden lokal weitergeführt.");
+      showToast("Sync-Fehler (" + (err.code || err.message) + ")");
     }
   );
 }
@@ -265,7 +265,7 @@ async function toggleTracker(dateStr, trackerId) {
     );
   } catch (err) {
     console.error("Konnte Tracker nicht speichern:", err);
-    showToast("Konnte nicht speichern – wird bei Verbindung nachgeholt.");
+    showToast("Konnte nicht speichern (" + (err.code || err.message) + ")");
   }
 }
 
