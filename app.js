@@ -2,7 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import {
   getAuth,
   GoogleAuthProvider,
-  signInWithPopup,
+  signInWithCredential,
   signOut,
   onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -28,7 +28,11 @@ import { firebaseConfig } from "./firebase-config.js";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const googleProvider = new GoogleAuthProvider();
+
+// Web-Client-ID aus Firebase Console -> Authentication -> Sign-in method ->
+// Google -> Web SDK configuration. Ist wie der Firebase apiKey öffentlich
+// und unkritisch (kein Client-Secret).
+const GOOGLE_OAUTH_CLIENT_ID = "735902353896-jc2u1ml0akeqvu84q7vsn474n69ilgp0.apps.googleusercontent.com";
 
 let db;
 try {
@@ -47,11 +51,24 @@ const trackingCollection = collection(db, "tracking");
 /* ---------------------------------------------------------------------- */
 
 const TRACKERS = [
-  { id: "water", label: "Flüssigkeit aufnehmen" },
-  { id: "noSugar", label: "Tage ohne Zucker" },
-  { id: "fitness", label: "Fitness" },
-  { id: "guitar", label: "Gitarre geübt" },
+  { id: "water", label: "Flüssigkeit aufnehmen", shortLabel: "Flüssigkeit" },
+  { id: "noSugar", label: "Tage ohne Zucker", shortLabel: "Ohne Zucker" },
+  { id: "fitness", label: "Fitness", shortLabel: "Fitness" },
+  { id: "guitar", label: "Gitarre geübt", shortLabel: "Gitarre" },
 ];
+
+// Einfache, einfarbige SVG-Icons (fill folgt der CSS "color"-Eigenschaft des
+// Buttons) statt abstrakter Ringe - bei ~16px besser erkennbar.
+const TRACKER_ICONS = {
+  water:
+    '<svg viewBox="0 0 24 24"><path d="M12 2C12 2 5 10.5 5 15a7 7 0 0 0 14 0C19 10.5 12 2 12 2z"/></svg>',
+  noSugar:
+    '<svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><line x1="3" y1="3" x2="21" y2="21" stroke="var(--surface)" stroke-width="3" stroke-linecap="round"/></svg>',
+  fitness:
+    '<svg viewBox="0 0 24 24"><rect x="1" y="9" width="4" height="6" rx="1"/><rect x="19" y="9" width="4" height="6" rx="1"/><rect x="6" y="10.5" width="12" height="3" rx="1"/></svg>',
+  guitar:
+    '<svg viewBox="0 0 24 24"><path d="M12 2C7.5 2 4 6.2 4 11c0 5 4 9.8 8 11 4-1.2 8-6 8-11 0-4.8-3.5-9-8-9z"/></svg>',
+};
 
 const WEEKDAY_LABELS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const MONTH_LABELS = [
@@ -84,6 +101,7 @@ const prevMonthBtn = document.getElementById("prev-month");
 const nextMonthBtn = document.getElementById("next-month");
 const weekdayRow = document.getElementById("weekday-row");
 const calendarGrid = document.getElementById("calendar-grid");
+const monthProgressEl = document.getElementById("month-progress");
 const remindersList = document.getElementById("reminders-list");
 const toastEl = document.getElementById("toast");
 
@@ -115,13 +133,50 @@ function showToast(message) {
 /* Auth                                                                    */
 /* ---------------------------------------------------------------------- */
 
-googleSigninBtn.addEventListener("click", async () => {
-  try {
-    await signInWithPopup(auth, googleProvider);
-  } catch (err) {
-    console.error(err);
-    showToast("Anmeldung fehlgeschlagen.");
+// Login läuft über Google Identity Services (GIS), nicht über Firebases
+// signInWithPopup/signInWithRedirect: Diese verlassen sich auf ein
+// verstecktes iFrame auf der firebaseapp.com-Domain, um den Login-Status mit
+// der eigenen Seite zu synchronisieren - genau das wird von modernen
+// Browsern (Safari ITP, Firefox Total Cookie Protection, Chrome) zunehmend
+// als Cross-Site-Tracking blockiert ("missing initial state"-Fehler). GIS
+// öffnet den Google-Consent-Screen direkt und liefert ein Access-Token per
+// Callback, das anschließend nur noch per normalem Netzwerk-Aufruf
+// (signInWithCredential) an Firebase übergeben wird - kein Storage-Relay
+// zwischen den Domains nötig.
+let tokenClient = null;
+
+function ensureTokenClient() {
+  if (tokenClient) return tokenClient;
+  if (!window.google?.accounts?.oauth2) return null;
+
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: GOOGLE_OAUTH_CLIENT_ID,
+    scope: "openid email profile",
+    callback: async (tokenResponse) => {
+      if (tokenResponse.error) {
+        console.error("[auth] GIS Token-Fehler:", tokenResponse);
+        showToast("Anmeldung fehlgeschlagen (" + tokenResponse.error + ")");
+        return;
+      }
+      try {
+        const credential = GoogleAuthProvider.credential(null, tokenResponse.access_token);
+        await signInWithCredential(auth, credential);
+      } catch (err) {
+        console.error("[auth] signInWithCredential fehlgeschlagen:", err.code, err.message, err);
+        showToast("Anmeldung fehlgeschlagen (" + (err.code || err.message) + ")");
+      }
+    },
+  });
+  return tokenClient;
+}
+
+googleSigninBtn.addEventListener("click", () => {
+  const client = ensureTokenClient();
+  if (!client) {
+    showToast("Google-Login lädt noch, bitte kurz erneut versuchen.");
+    return;
   }
+  client.requestAccessToken();
 });
 
 signoutBtn.addEventListener("click", async () => {
@@ -260,6 +315,7 @@ function renderCalendar() {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "ring-btn" + (dayData[tracker.id] ? " filled" : "");
+      btn.innerHTML = TRACKER_ICONS[tracker.id];
       btn.dataset.date = key;
       btn.dataset.tracker = tracker.id;
       btn.setAttribute(
@@ -272,6 +328,47 @@ function renderCalendar() {
     cell.appendChild(ringRow);
     calendarGrid.appendChild(cell);
   }
+
+  renderMonthProgress(daysInMonth, today);
+}
+
+function renderMonthProgress(daysInMonth, today) {
+  const isCurrentMonth = today.startsWith(`${viewYear}-${pad2(viewMonth + 1)}`);
+  const daysElapsed = isCurrentMonth ? Number(today.slice(-2)) : daysInMonth;
+
+  monthProgressEl.innerHTML = "";
+
+  TRACKERS.forEach((tracker) => {
+    let doneCount = 0;
+    for (let day = 1; day <= daysElapsed; day++) {
+      const key = dateKey(viewYear, viewMonth, day);
+      if (monthData[key]?.[tracker.id]) doneCount++;
+    }
+    const percent = daysElapsed > 0 ? Math.round((doneCount / daysElapsed) * 100) : 0;
+
+    const row = document.createElement("div");
+    row.className = "progress-row";
+
+    const label = document.createElement("span");
+    label.className = "progress-label";
+    label.textContent = tracker.shortLabel;
+
+    const track = document.createElement("div");
+    track.className = "progress-track";
+    const fill = document.createElement("div");
+    fill.className = `progress-fill ${tracker.id}`;
+    fill.style.width = `${percent}%`;
+    track.appendChild(fill);
+
+    const count = document.createElement("span");
+    count.className = "progress-count";
+    count.textContent = `${doneCount}/${daysElapsed}`;
+
+    row.appendChild(label);
+    row.appendChild(track);
+    row.appendChild(count);
+    monthProgressEl.appendChild(row);
+  });
 }
 
 calendarGrid.addEventListener("click", (e) => {

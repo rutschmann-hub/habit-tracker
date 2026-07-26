@@ -1,4 +1,4 @@
-const CACHE_NAME = "daily-habits-v1";
+const CACHE_NAME = "daily-habits-v2";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -24,17 +24,25 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Cache-first für den App-Shell, Netzwerk-Requests (Firebase, Google) laufen
-// unverändert durch - hier wird bewusst nichts von Firestore/Auth gecacht.
+// Network-first für den App-Shell: im Online-Fall immer die aktuelle Version
+// von index.html/style.css/app.js laden (und den Cache dabei auffrischen),
+// nur offline greift der zuletzt bekannte Cache-Stand. So bleibt eine
+// installierte PWA nicht dauerhaft auf altem Code hängen, nachdem Firebase/
+// Netzwerk-Requests (Firestore, Auth) laufen ohnehin unverändert am
+// Service Worker vorbei.
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  if (event.request.method !== "GET") return;
 
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).catch(() => cached);
-    })
+    fetch(event.request)
+      .then((networkResponse) => {
+        const responseClone = networkResponse.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
+        return networkResponse;
+      })
+      .catch(() => caches.match(event.request))
   );
 });
 

@@ -210,32 +210,54 @@ main {
   background: var(--border);
 }
 
-.legend {
+.month-progress {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px 14px;
-  font-size: 11px;
-  color: var(--text-muted);
-  margin-bottom: 14px;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 16px;
 }
 
-.legend-item {
+.progress-row {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  display: inline-block;
+.progress-label {
+  width: 76px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.dot-water { background: var(--accent-water); }
-.dot-sugar { background: var(--accent-sugar); }
-.dot-fitness { background: var(--accent-fitness); }
-.dot-guitar { background: var(--accent-guitar); }
+.progress-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+
+.progress-fill.water { background: var(--accent-water); }
+.progress-fill.noSugar { background: var(--accent-sugar); }
+.progress-fill.fitness { background: var(--accent-fitness); }
+.progress-fill.guitar { background: var(--accent-guitar); }
+
+.progress-count {
+  width: 40px;
+  flex-shrink: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 
 .weekday-row {
   display: grid;
@@ -295,33 +317,35 @@ main {
 }
 
 .ring-btn {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 2px solid var(--border);
+  width: 16px;
+  height: 16px;
+  border: none;
   background: transparent;
   padding: 0;
+  color: var(--border);
   transition: transform 0.1s ease;
+}
+
+.ring-btn svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  fill: currentColor;
 }
 
 .ring-btn:active {
   transform: scale(0.85);
 }
 
-.ring-btn[data-tracker="water"] { border-color: var(--accent-water); }
-.ring-btn[data-tracker="noSugar"] { border-color: var(--accent-sugar); }
-.ring-btn[data-tracker="fitness"] { border-color: var(--accent-fitness); }
-.ring-btn[data-tracker="guitar"] { border-color: var(--accent-guitar); }
-
-.ring-btn.filled[data-tracker="water"] { background: var(--accent-water); }
-.ring-btn.filled[data-tracker="noSugar"] { background: var(--accent-sugar); }
-.ring-btn.filled[data-tracker="fitness"] { background: var(--accent-fitness); }
-.ring-btn.filled[data-tracker="guitar"] { background: var(--accent-guitar); }
+.ring-btn.filled[data-tracker="water"] { color: var(--accent-water); }
+.ring-btn.filled[data-tracker="noSugar"] { color: var(--accent-sugar); }
+.ring-btn.filled[data-tracker="fitness"] { color: var(--accent-fitness); }
+.ring-btn.filled[data-tracker="guitar"] { color: var(--accent-guitar); }
 
 @media (min-width: 400px) {
   .ring-btn {
-    width: 12px;
-    height: 12px;
+    width: 18px;
+    height: 18px;
   }
 }
 
